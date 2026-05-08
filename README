@@ -1,0 +1,257 @@
+# 🤖 AI Job Search Automation
+
+> An automated job search pipeline that finds LinkedIn jobs, tailors your resume using AI, and delivers a custom PDF to your inbox — every morning at 7 AM, completely hands-free.
+
+---
+
+## ✨ What It Does
+
+Every morning at 7 AM, this n8n workflow:
+
+1. 📄 **Fetches your resume** from Google Drive
+2. 🔍 **Scrapes LinkedIn jobs** via Apify based on your search query
+3. 🧠 **Analyzes each job** using Google Gemini AI for ATS optimization
+4. 📝 **Builds a tailored LaTeX resume** for each matching role
+5. 📤 **Compiles it to PDF** and uploads to your Google Drive
+6. 📧 **Emails you a daily summary** with links to all tailored resumes
+7. 🗃️ **Stores job records** in Supabase to avoid duplicates
+
+---
+
+## 🗺️ Workflow Overview
+
+```
+Daily 7 AM Trigger
+       │
+       ▼
+Workflow Configuration
+       │
+       ▼
+Get Resume from Google Drive ──► Extract Full Text
+       │
+       ▼
+Build LinkedIn URL ──► Apify Fetch Jobs ──► Check Status ──► Fetch Results
+       │
+       ▼
+Parse Results ──► Limit to 5 Jobs ──► Filter Duplicates ──► Prepare Query
+       │
+       ▼
+ATS Optimizer Agent (Gemini AI)
+       │
+       ▼
+Build LaTeX Resume ──► Compile to PDF ──► Upload to Drive ──► Share PDF
+       │
+       ▼
+Email Summary ──► Send to Gmail ──► Store in Supabase
+```
+
+---
+
+## 🛠️ Tech Stack
+
+| Tool | Purpose |
+|---|---|
+| [n8n](https://n8n.io) | Workflow automation engine |
+| [Apify](https://apify.com) | LinkedIn job scraping |
+| [Google Gemini AI](https://aistudio.google.com) | ATS resume optimization |
+| [Google Drive](https://drive.google.com) | Resume storage & PDF upload |
+| [Google Docs API](https://developers.google.com/docs) | Resume content extraction |
+| [Gmail](https://mail.google.com) | Daily email delivery |
+| [Supabase](https://supabase.com) | Job record storage & deduplication |
+| [LaTeX.YtoTech](https://latex.ytotech.com) | LaTeX to PDF compilation |
+
+---
+
+## 📋 Prerequisites
+
+Before setting up, make sure you have accounts on all of these:
+
+- ✅ [n8n Cloud](https://app.n8n.cloud) (free tier works)
+- ✅ [Apify](https://apify.com) (free tier — $5 monthly credits included)
+- ✅ [Google AI Studio](https://aistudio.google.com) (free tier)
+- ✅ [Supabase](https://supabase.com) (free tier)
+- ✅ Google account (for Drive + Gmail)
+
+---
+
+## 🔑 Required API Keys & Credentials
+
+You will need to set up the following credentials in n8n before importing the workflow:
+
+### 1. Google Drive OAuth2
+- Go to [Google Cloud Console](https://console.cloud.google.com)
+- Create a project → Enable **Google Drive API** and **Google Docs API**
+- Create OAuth2 credentials
+- Add in n8n: **Credentials → New → Google Drive OAuth2 API**
+
+### 2. Google Gemini (PaLM) API Key
+- Go to [Google AI Studio](https://aistudio.google.com/apikey)
+- Click **Create API Key**
+- Add in n8n: **Credentials → New → Google Gemini (PaLM) API**
+
+### 3. Gmail OAuth2
+- Use the same Google Cloud project as above
+- Enable **Gmail API**
+- Add in n8n: **Credentials → New → Gmail OAuth2**
+
+### 4. Apify API Token
+- Go to [Apify Console](https://console.apify.com/settings/integrations)
+- Copy your **Personal API Token**
+- This is added directly in the **Workflow Configuration** node (not as an n8n credential)
+
+### 5. Supabase API
+- Go to your [Supabase project](https://app.supabase.com)
+- Settings → API → copy **Project URL** and **service_role secret key**
+- Add in n8n: **Credentials → New → Supabase API**
+
+---
+
+## 🚀 Setup Instructions
+
+### Step 1 — Import the Workflow
+
+1. Open your n8n instance
+2. Go to **Workflows → Add Workflow → Import from File**
+3. Upload `My_workflow.json`
+
+### Step 2 — Set Up Credentials
+
+In n8n, go to **Credentials** and create each of the credentials listed above. Then open the workflow and connect each node to the correct credential.
+
+| Node | Credential Type |
+|---|---|
+| Get Resume from Google Drive | Google Drive OAuth2 |
+| Google Docs API - Get Document | Google Drive OAuth2 |
+| Google Gemini Chat Model | Google Gemini (PaLM) API |
+| Upload PDF to Drive | Google Drive OAuth2 |
+| Share PDF | Google Drive OAuth2 |
+| Send a message (Gmail) | Gmail OAuth2 |
+| Store Job Record | Supabase API |
+
+### Step 3 — Configure the Workflow
+
+Open the **Workflow Configuration** node and update these values:
+
+```
+resumeFileId       →  Your Google Doc file ID
+                      (from the URL: docs.google.com/document/d/FILE_ID/edit)
+
+jobSearchQuery     →  Your target roles and location
+                      e.g. "Product Manager Bangalore OR Remote"
+
+userEmail          →  Your Gmail address to receive daily summaries
+
+apifyActorId       →  curious_coder~linkedin-jobs-scraper
+                      (keep as-is, or replace with another Apify actor)
+
+apifyToken         →  Your Apify Personal API Token
+
+supabaseUrl        →  Your Supabase project URL
+
+supabaseKey        →  Your Supabase service_role secret key
+```
+
+### Step 4 — Set Up Supabase Table
+
+In your Supabase project, create a table called `job_records` with these columns:
+
+```sql
+CREATE TABLE job_records (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  title text,
+  company text,
+  location text,
+  job_link text UNIQUE,
+  employment_type text,
+  seniority_level text,
+  posted_at timestamp,
+  created_at timestamp DEFAULT now()
+);
+```
+
+### Step 5 — Upload Your Resume to Google Drive
+
+1. Upload your resume as a **Google Doc** to Google Drive
+2. Copy the file ID from the URL
+3. Paste it as `resumeFileId` in the Workflow Configuration node
+
+### Step 6 — Set Your Google Drive Output Folder
+
+1. Create a folder in Google Drive where PDFs will be saved (e.g. `Tailored Resumes`)
+2. Copy the folder ID from the URL
+3. Update it in the **Upload PDF to Drive** node
+
+### Step 7 — Publish the Workflow
+
+1. Click the **Active** toggle in the top right of the workflow editor
+2. The workflow will now run automatically every morning at 7 AM ✅
+
+---
+
+## ⚙️ Customization
+
+### Change Job Search Query
+Edit `jobSearchQuery` in the **Workflow Configuration** node:
+```
+"Senior Product Manager Bangalore OR Mumbai OR Remote"
+```
+
+### Change Number of Jobs Processed
+Edit the **Limit to 5 Jobs** node → change **Max Items** (recommended: 3–10)
+
+### Change Trigger Time
+Click the **Daily 7 AM Trigger** node → change the schedule to your preferred time
+
+### Avoid Gemini Rate Limits
+A **Wait 5 seconds** node is placed before the Gemini AI call to prevent 429 errors on the free tier. You can adjust this delay if needed.
+
+---
+
+## 📧 What the Daily Email Looks Like
+
+Each morning you'll receive an email with:
+- List of matched jobs (title, company, location)
+- ATS match score for each job
+- Direct link to the tailored PDF resume in Google Drive
+- Direct link to the LinkedIn job posting
+
+---
+
+## 🔧 Troubleshooting
+
+| Problem | Solution |
+|---|---|
+| `429 TooManyRequests` from Gemini | Increase the Wait node delay to 10+ seconds |
+| Apify returns 0 jobs | Check your `jobSearchQuery` — try broader terms |
+| PDF not generated | Check LaTeX syntax in the Build LaTeX Resume node |
+| No email received | Verify `userEmail` in Workflow Configuration node |
+| Duplicate jobs appearing | Check your Supabase table is set up with `UNIQUE` on `job_link` |
+| Workflow not running at 7 AM | Make sure the workflow is **Published** (green toggle) |
+
+---
+
+## 📊 API Usage & Limits
+
+| Service | Free Tier Limit | This Workflow Uses |
+|---|---|---|
+| Gemini API | ~1,500 req/day | 5 req/day (1 per job) |
+| Apify | $5/month credits | ~$0.10 per run |
+| Supabase | 500MB storage | Minimal |
+| n8n Cloud | 5 active workflows | 1 workflow |
+
+---
+
+## 🤝 Contributing
+
+Pull requests are welcome! If you improve the ATS prompt, add new job sources, or fix bugs — feel free to open a PR.
+
+---
+
+## 📄 License
+
+MIT License — free to use, modify, and distribute.
+
+
+---
+
+*Built with n8n + Apify + Google Gemini AI*
